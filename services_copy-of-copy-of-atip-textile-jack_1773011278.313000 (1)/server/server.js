@@ -1406,8 +1406,18 @@ async function getPayPalAccessToken() {
   return response.data.access_token;
 }
 
-async function createPayPalOrder({ cartItems, email }) {
-  const { emailItems, totalCents } = buildServerCartItems(cartItems);
+async function createPayPalOrder({ cartItems, email, customer }) {
+  const { emailItems, totalCents: catalogTotal } = buildServerCartItems(cartItems);
+
+  // Apply promo code discount server-side
+  let discountCents = 0;
+  const rawPromoCode = (customer?.promoCode || '').trim().toUpperCase();
+  if (rawPromoCode && PROMO_CODES[rawPromoCode]) {
+    discountCents = Math.round(catalogTotal * (PROMO_CODES[rawPromoCode].discountPct / 100));
+  }
+  const shippingCents = customer?.shippingCents ?? 500;
+  const totalCents = catalogTotal - discountCents + shippingCents;
+
   const accessToken = await getPayPalAccessToken();
   const baseUrl = process.env.PAYPAL_BASE_URL || 'https://api-m.paypal.com';
 
@@ -1441,7 +1451,16 @@ async function createPayPalOrder({ cartItems, email }) {
 }
 
 async function capturePayPalOrder({ orderID, cartItems, email, customer }) {
-  const { emailItems, totalCents } = buildServerCartItems(cartItems);
+  const { emailItems, totalCents: catalogTotal } = buildServerCartItems(cartItems);
+
+  // Apply promo code discount server-side (for email total accuracy)
+  let discountCents = 0;
+  const rawPromoCode = (customer?.promoCode || '').trim().toUpperCase();
+  if (rawPromoCode && PROMO_CODES[rawPromoCode]) {
+    discountCents = Math.round(catalogTotal * (PROMO_CODES[rawPromoCode].discountPct / 100));
+  }
+  const shippingCents = customer?.shippingCents ?? 500;
+  const totalCents = catalogTotal - discountCents + shippingCents;
   const accessToken = await getPayPalAccessToken();
   const baseUrl = process.env.PAYPAL_BASE_URL || 'https://api-m.paypal.com';
 
@@ -1495,8 +1514,8 @@ app.get('/paypal/config', (req, res) => {
 
 app.post('/paypal/create-order', async (req, res) => {
   try {
-    const { cartItems, email } = req.body;
-    const { orderID, totalCents } = await createPayPalOrder({ cartItems, email });
+    const { cartItems, email, customer } = req.body;
+    const { orderID, totalCents } = await createPayPalOrder({ cartItems, email, customer });
     return res.status(200).json({ orderID, amount: (totalCents / 100).toFixed(2) });
   } catch (error) {
     console.error('❌ PayPal create-order error:', error?.response?.data || error?.message || error);
@@ -1528,7 +1547,17 @@ app.post('/process-payment', async (req, res) => {
   const { sourceId, verificationToken, idempotencyKey, email, cartItems, customer } = req.body;
 
   try {
-    const { emailItems, totalCents } = buildServerCartItems(cartItems);
+    const { emailItems, totalCents: catalogTotal } = buildServerCartItems(cartItems);
+
+    // Apply promo code discount server-side (re-validate against source of truth)
+    let discountCents = 0;
+    const rawPromoCode = (customer?.promoCode || '').trim().toUpperCase();
+    if (rawPromoCode && PROMO_CODES[rawPromoCode]) {
+      discountCents = Math.round(catalogTotal * (PROMO_CODES[rawPromoCode].discountPct / 100));
+    }
+
+    const shippingCents = customer?.shippingCents ?? 500;
+    const totalCents = catalogTotal - discountCents + shippingCents;
 
     // ✅ 2) Paiement Square (maintenant totalCents existe)
     const { result } = await paymentsApi.createPayment({

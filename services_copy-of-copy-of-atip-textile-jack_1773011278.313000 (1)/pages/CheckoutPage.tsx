@@ -434,6 +434,7 @@ const CheckoutPage: React.FC = () => {
         sameAsShipping,
         paymentMethod,
         shippingCents: Math.round(shippingCost * 100),
+        promoCode: promoApplied?.code ?? null,
     };
 
 
