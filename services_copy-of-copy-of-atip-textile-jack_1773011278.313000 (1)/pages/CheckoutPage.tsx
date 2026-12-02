@@ -698,7 +698,7 @@ const CheckoutPage: React.FC = () => {
                         </div>
 
                         <div className="mt-4 space-y-2">
-                            <div className="flex justify-between text-subtitle/90"><span>{t('checkout.orderSummary.subtotal')}</span><span>€{discountedSubtotal.toFixed(2)}</span></div>
+                            <div className="flex justify-between text-subtitle/90"><span>{t('checkout.orderSummary.subtotal')}</span><span>€{rawTotal.toFixed(2)}</span></div>
                             {promoApplied && (
                                 <div className="flex justify-between text-green-600 dark:text-green-400">
                                     <span>Discount ({promoApplied.discountPct}%)</span>
